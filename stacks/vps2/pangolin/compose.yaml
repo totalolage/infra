@@ -1,0 +1,109 @@
+name: pangolin
+
+services:
+  pangolin:
+    image: docker.io/fosrl/pangolin:ee-latest
+    container_name: pangolin
+    restart: unless-stopped
+    environment:
+      SERVER_SECRET: ${PANGOLIN_SERVER_SECRET:?Set PANGOLIN_SERVER_SECRET in stacks/vps2/pangolin/.env}
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+    volumes:
+      - type: bind
+        source: /home/admin/config/config.yml
+        target: /app/config/config.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /home/admin/config/db
+        target: /app/config/db
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /home/admin/config/letsencrypt
+        target: /app/config/letsencrypt
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /home/admin/config/logs
+        target: /app/config/logs
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /home/admin/config/GeoLite2-Country.mmdb
+        target: /app/config/GeoLite2-Country.mmdb
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/api/v1/"]
+      interval: 10s
+      timeout: 10s
+      retries: 15
+
+  gerbil:
+    image: docker.io/fosrl/gerbil:latest
+    container_name: gerbil
+    restart: unless-stopped
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+    depends_on:
+      pangolin:
+        condition: service_healthy
+    command:
+      - --reachableAt=http://gerbil:3004
+      - --generateAndSaveKeyTo=/var/config/key
+      - --remoteConfig=http://pangolin:3001/api/v1/
+    volumes:
+      - type: bind
+        source: /home/admin/config
+        target: /var/config
+        bind:
+          create_host_path: false
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    ports:
+      - "51820:51820/udp"
+      - "21820:21820/udp"
+      - "443:443"
+      - "80:80"
+      - "22222:22222"
+      - "2222:2222"
+
+  traefik:
+    image: docker.io/traefik:v3
+    container_name: traefik
+    restart: unless-stopped
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+    network_mode: service:gerbil
+    depends_on:
+      pangolin:
+        condition: service_healthy
+    command:
+      - --configFile=/etc/traefik/traefik_config.yml
+    volumes:
+      - type: bind
+        source: /home/admin/config/traefik
+        target: /etc/traefik
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /home/admin/config/letsencrypt
+        target: /letsencrypt
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /home/admin/config/traefik/logs
+        target: /var/log/traefik
+        bind:
+          create_host_path: false
+
+networks:
+  default:
+    name: pangolin
+    driver: bridge

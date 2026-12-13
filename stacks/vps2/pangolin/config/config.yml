@@ -1,0 +1,38 @@
+gerbil:
+  start_port: 51820
+  base_endpoint: pangolin.nas.kalny.net
+
+app:
+  dashboard_url: https://pangolin.nas.kalny.net
+  log_level: info
+  telemetry:
+    anonymous_usage: true
+
+domains:
+  domain1:
+    base_domain: nas.kalny.net
+  domain2:
+    base_domain: namko.f8y.dev
+
+server:
+  cors:
+    origins:
+      - https://pangolin.nas.kalny.net
+    methods:
+      - GET
+      - POST
+      - PUT
+      - DELETE
+      - PATCH
+    allowed_headers:
+      - X-CSRF-Token
+      - Content-Type
+    credentials: false
+  maxmind_db_path: ./config/GeoLite2-Country.mmdb
+
+flags:
+  require_email_verification: false
+  disable_signup_without_invite: true
+  disable_user_create_org: false
+  allow_raw_resources: true
+  enable_integration_api: true

@@ -1,0 +1,21 @@
+name: watchtower
+
+services:
+  watchtower:
+    image: docker.io/nickfedor/watchtower:latest
+    container_name: watchtower
+    restart: unless-stopped
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+    environment:
+      TZ: Europe/Prague
+      WATCHTOWER_SCHEDULE: "0 0 4 * * *"
+      WATCHTOWER_CLEANUP: "true"
+      WATCHTOWER_TIMEOUT: "60s"
+      WATCHTOWER_LABEL_ENABLE: "true"
+    volumes:
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+        bind:
+          create_host_path: false

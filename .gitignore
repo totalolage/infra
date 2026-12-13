@@ -1,0 +1,31 @@
+.alchemy/
+node_modules/
+
+.env
+.env.*
+!.env.example
+stacks/**/.env
+
+.DS_Store
+
+*.partial
+*.tmp
+
+# Operator material and mutable gateway files
+*.pem
+*.key
+*.agekey
+*.p12
+*.pfx
+**/.ssh/
+**/acme.json
+**/config/key
+**/config/db/
+**/config/letsencrypt/
+**/config/logs/
+**/config/*.mmdb
+**/config/**/*.bak*
+__pycache__/
+
+# Offline bootstrap ciphertext belongs only on the orphan state branch.
+/prod.json.age

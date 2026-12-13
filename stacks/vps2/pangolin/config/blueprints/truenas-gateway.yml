@@ -1,0 +1,212 @@
+public-resources:
+  devbox-ssh-public:
+    name: Devbox SSH (public)
+    protocol: tcp
+    proxy-port: 2222
+    enabled: true
+    targets:
+      - site: devbox-ssh
+        hostname: 127.0.0.1
+        port: 22
+        enabled: true
+  t3-code:
+    name: T3 Code
+    protocol: http
+    full-domain: code.nas.kalny.net
+    enabled: true
+    auth:
+      sso-enabled: true
+      sso-users:
+        - pangolin-sso@example.invalid
+    targets:
+      - site: truenas-gateway
+        hostname: code.nas.kalny.net
+        port: 443
+        method: https
+        enabled: true
+        healthcheck:
+          hostname: code.nas.kalny.net
+          port: 443
+          enabled: true
+          path: /api/auth/session
+          scheme: https
+          method: GET
+          status: 200
+  hermes-agent:
+    name: Hermes Agent
+    protocol: http
+    full-domain: hermes.nas.kalny.net
+    enabled: true
+    auth:
+      sso-enabled: true
+      sso-users:
+        - pangolin-sso@example.invalid
+    targets:
+      - site: truenas-gateway
+        hostname: 192.168.0.134
+        port: 30433
+        method: http
+        enabled: true
+        healthcheck:
+          hostname: 192.168.0.134
+          port: 30433
+          enabled: true
+          path: /api/status
+          scheme: http
+          method: GET
+          status: 200
+  xmr-node:
+    name: Monero Node
+    mode: http
+    full-domain: xmr.nas.kalny.net
+    enabled: true
+    auth:
+      sso-enabled: false
+    targets:
+      - site: truenas-gateway
+        hostname: 192.168.0.134
+        port: 18089
+        method: http
+        enabled: true
+        healthcheck:
+          hostname: 192.168.0.134
+          port: 18089
+          enabled: true
+          path: /get_height
+          scheme: http
+          method: GET
+          status: 401
+  fio-mcp:
+    name: fio-mcp
+    mode: http
+    full-domain: fio.nas.kalny.net
+    enabled: true
+    auth:
+      sso-enabled: false
+    targets:
+      - site: truenas-gateway
+        hostname: 192.168.0.134
+        port: 30435
+        method: http
+        enabled: true
+        healthcheck:
+          hostname: 192.168.0.134
+          port: 30435
+          enabled: true
+          path: /healthz
+          scheme: http
+          method: GET
+          status: 200
+  datova-schranka:
+    name: datova-schranka
+    mode: http
+    full-domain: datova-schranka.nas.kalny.net
+    enabled: true
+    auth:
+      sso-enabled: false
+    targets:
+      - site: truenas-gateway
+        hostname: 192.168.0.134
+        port: 30436
+        method: http
+        enabled: true
+        healthcheck:
+          hostname: 192.168.0.134
+          port: 30436
+          enabled: true
+          path: /healthz
+          scheme: http
+          method: GET
+          status: 200
+
+  open-webui:
+    name: open-webui
+    mode: http
+    full-domain: chat.nas.kalny.net
+    enabled: true
+    auth:
+      sso-enabled: false
+    targets:
+      - site: truenas-gateway
+        hostname: open-webui
+        port: 8080
+        method: http
+        enabled: true
+        healthcheck:
+          hostname: open-webui
+          port: 8080
+          enabled: true
+          path: /health
+          scheme: http
+          method: GET
+          status: 200
+
+  docuseal:
+    name: DocuSeal
+    mode: http
+    full-domain: signature.nas.kalny.net
+    enabled: true
+    auth:
+      sso-enabled: false
+    targets:
+      - site: truenas-gateway
+        hostname: 192.168.0.134
+        port: 30437
+        method: http
+        enabled: true
+        healthcheck:
+          hostname: 192.168.0.134
+          port: 30437
+          enabled: true
+          path: /up
+          scheme: http
+          method: GET
+          status: 200
+
+  agent-wiki:
+    name: Agent Wiki
+    mode: http
+    full-domain: wiki.nas.kalny.net
+    enabled: true
+    auth:
+      sso-enabled: false
+    targets:
+      - site: truenas-gateway
+        hostname: 192.168.0.134
+        port: 30439
+        method: http
+        enabled: true
+
+  tmate:
+    name: tmate
+    protocol: tcp
+    proxy-port: 22222
+    enabled: true
+    targets:
+      - site: truenas-gateway
+        hostname: 192.168.0.134
+        port: 2222
+        enabled: true
+
+  namko:
+    name: Namko
+    mode: http
+    full-domain: namko.f8y.dev
+    ssl: true
+    enabled: true
+    auth:
+      sso-enabled: false
+    targets:
+      - site: truenas-gateway
+        hostname: 192.168.0.254
+        port: 31842
+        method: http
+        enabled: true
+        healthcheck:
+          hostname: 192.168.0.254
+          port: 31842
+          enabled: true
+          path: /api/health
+          scheme: http
+          method: GET
+          status: 200

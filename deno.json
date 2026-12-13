@@ -1,0 +1,48 @@
+{
+  "imports": {
+    "@effect/platform-bun": "npm:@effect/platform-bun@4.0.0-beta.98",
+    "@effect/platform-node": "npm:@effect/platform-node@4.0.0-beta.98",
+    "alchemy": "npm:alchemy@2.0.0-beta.62",
+    "alchemy/AdoptPolicy": "npm:alchemy@2.0.0-beta.62/AdoptPolicy",
+    "alchemy/Diff": "npm:alchemy@2.0.0-beta.62/Diff",
+    "alchemy/Docker": "npm:alchemy@2.0.0-beta.62/Docker",
+    "alchemy/Provider": "npm:alchemy@2.0.0-beta.62/Provider",
+    "alchemy/Resource": "npm:alchemy@2.0.0-beta.62/Resource",
+    "effect/Effect": "npm:effect@4.0.0-beta.98/Effect",
+    "effect/Layer": "npm:effect@4.0.0-beta.98/Layer",
+    "yaml": "npm:yaml@2.9.0"
+  },
+  "nodeModulesDir": "auto",
+  "tasks": {
+    "deps": "deno install --minimum-dependency-age=0",
+    "fmt": "deno fmt",
+    "fmt:check": "deno fmt --check",
+    "lint": "deno lint",
+    "typecheck": "deno check alchemy.run.ts scripts/*.ts src/docker/*.ts src/vps2/*.ts",
+    "check": "deno task fmt:check && deno task lint && deno task typecheck",
+    "compose:check:pangolin": "PANGOLIN_SERVER_SECRET=validation-only docker --context vps2 compose --project-name pangolin --file stacks/vps2/pangolin/compose.yaml config --quiet",
+    "compose:check:watchtower": "docker --context vps2 compose --project-name watchtower --file stacks/vps2/watchtower/compose.yaml config --quiet",
+    "compose:check:vps2": "deno task compose:check:pangolin && deno task compose:check:watchtower",
+    "check:vps2": "deno task check && deno task compose:check:vps2",
+    "plan:vps2": "DOCKER_CONTEXT=vps2 ./node_modules/.bin/alchemy plan --stage prod",
+    "deploy:vps2": "DOCKER_CONTEXT=vps2 ./node_modules/.bin/alchemy deploy --stage prod",
+    "deploy:vps2:adopt": "DOCKER_CONTEXT=vps2 ./node_modules/.bin/alchemy deploy --stage prod --adopt",
+    "deploy:vps2:yes": "DOCKER_CONTEXT=vps2 ./node_modules/.bin/alchemy deploy --stage prod --yes",
+    "secrets:bootstrap:vps2": "deno run -A scripts/import-pangolin-secret.ts",
+    "status:vps2": "docker --context vps2 ps --filter label=com.docker.compose.project",
+    "logs:vps2": "docker --context vps2 compose --project-name pangolin --file stacks/vps2/pangolin/compose.yaml logs --tail=100",
+    "logs:vps2:follow": "docker --context vps2 compose --project-name pangolin --file stacks/vps2/pangolin/compose.yaml logs --follow"
+  },
+  "fmt": {
+    "lineWidth": 100,
+    "indentWidth": 2,
+    "semiColons": true,
+    "singleQuote": false
+  },
+  "lint": {
+    "rules": {
+      "tags": ["recommended"]
+    }
+  },
+  "exclude": [".alchemy", "node_modules"]
+}
