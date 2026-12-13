@@ -1,0 +1,100 @@
+name: VPS2 deployment
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: vps2-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: "2.9.1"
+      - run: deno install --frozen --minimum-dependency-age=0
+      - run: python3 ci/test_delivery.py
+      - run: bash ci/blueprint.sh check
+      - name: Validate Compose locally
+        run: |
+          docker context create vps2 --docker host=unix:///var/run/docker.sock
+          deno task check:vps2
+          docker context rm vps2
+      - name: Install age
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y age
+      - name: Restore encrypted production state
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE_AGE_IDENTITY: ${{ secrets.STATE_AGE_IDENTITY }}
+        run: python3 ci/state.py get
+      - name: Configure pinned Docker SSH transport and Pangolin environment
+        env:
+          PANGOLIN_ORG_API_KEY: ${{ secrets.PANGOLIN_ORG_API_KEY }}
+          DEPLOY_KEY: ${{ secrets.VPS2_DEPLOY_KEY }}
+          HOST_KEYS: ${{ vars.VPS2_KNOWN_HOSTS }}
+          SERVER_SECRET: ${{ secrets.PANGOLIN_SERVER_SECRET }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "${DEPLOY_KEY:?}" > ~/.ssh/vps2
+          printf '%s\n' "${HOST_KEYS:?}" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<'EOF'
+          Host vps2.kalny.net
+            IdentityFile ~/.ssh/vps2
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            BatchMode yes
+          EOF
+          : "${SERVER_SECRET:?}"
+          python3 -c 'import json,os; print("PANGOLIN_SERVER_SECRET="+json.dumps(os.environ["SERVER_SECRET"]))' > stacks/vps2/pangolin/.env
+          docker context create vps2 --docker host=ssh://admin@vps2.kalny.net
+          docker --context vps2 version >/dev/null
+          : "${PANGOLIN_ORG_API_KEY:?}"
+      - name: Render production contact addresses
+        env:
+          PANGOLIN_SSO_EMAIL: ${{ secrets.PANGOLIN_SSO_EMAIL }}
+          TRAEFIK_ACME_EMAIL: ${{ secrets.TRAEFIK_ACME_EMAIL }}
+        run: python3 ci/contacts.py render
+      - name: Check that the plan fits the state snapshot
+        run: |
+          set -o pipefail
+          deno task plan:vps2 2>&1 | python3 ci/state.py check-plan
+      - name: Reconcile VPS2
+        id: reconcile
+        run: deno task deploy:vps2 --yes
+      - name: Save encrypted state even after a failed reconcile
+        if: always() && (steps.reconcile.outcome == 'success' || steps.reconcile.outcome == 'failure')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ci/state.py put
+      - name: Refuse placeholder contacts
+        run: python3 ci/contacts.py verify
+      - name: Apply shared gateway blueprint
+        env:
+          PANGOLIN_ORG_API_KEY: ${{ secrets.PANGOLIN_ORG_API_KEY }}
+        run: bash ci/blueprint.sh apply
+      - if: always()
+        run: deno task status:vps2
+      - name: Require Namko HTTPS health
+        run: |
+          code=$(curl -fsS --max-time 10 --retry 12 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/health" -w '%{http_code}' https://namko.f8y.dev/api/health)
+          test "$code" = 200
+          jq -e '.service == "namko" and .status == "ok"' "$RUNNER_TEMP/health" >/dev/null
+      - if: always()
+        run: rm -f ~/.ssh/vps2 stacks/vps2/pangolin/.env

@@ -52,3 +52,24 @@ certificate contacts from protected environment secrets before planning.
 Operator credentials and plaintext Alchemy state stay outside Git. Once delivery is enabled, the
 orphan `alchemy-state` branch will hold only the age-encrypted production snapshot.
 
+## Delivery draft
+
+Only the production deployment job should have infrastructure access. Never run bootstrap, remote
+status, secret import or deployment from a session. The legacy import helper predates this policy.
+See [delivery and recovery](DELIVERY.md) before publishing or enabling Actions.
+
+Run the offline delivery checks from the repository root with Python 3, Bash, Ruby, jq, ShellCheck
+and actionlint installed. The tests use fixtures for production state and API calls.
+
+```bash
+python3 -B ci/test_delivery.py
+bash ci/blueprint.sh check
+shellcheck ci/blueprint.sh
+actionlint
+```
+
+## Update policy
+
+Watchtower and floating image tags intentionally allow image digests to change without a Git commit.
+Git currently defines the update policy, not the exact running digest. For strict Git authority,
+replace floating tags with version-and-digest pins and use reviewed Renovate pull requests.
