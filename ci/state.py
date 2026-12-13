@@ -60,6 +60,22 @@ def api(endpoint, payload=None, method="POST"):
         args, input=None if payload is None else json.dumps(payload).encode()))
 
 
+def check_rules():
+    # put fast-forwards the branch directly, so every active rule must allow that write.
+    pages = json.loads(subprocess.check_output([
+        "gh", "api", "--paginate", "--slurp", "repos/{owner}/{repo}/rules/branches/" + branch]))
+    if not isinstance(pages, list) or not all(isinstance(page, list) for page in pages):
+        raise ValueError("Unexpected rules response")
+    rules = [rule for page in pages for rule in page]
+    if not all(isinstance(rule, dict) and isinstance(rule.get("type"), str) for rule in rules):
+        raise ValueError("Unexpected rules response")
+    types = {rule["type"] for rule in rules}
+    if "update" in types:
+        raise ValueError("State branch is frozen")
+    if types != {"deletion", "non_fast_forward"}:
+        raise ValueError("State branch rules must be exactly deletion and non_fast_forward")
+
+
 def encrypt(recipient):
     if not re.fullmatch(r"age1[a-z0-9]{58}", recipient):
         raise ValueError("Expected one native age X25519 recipient")
@@ -73,6 +89,7 @@ def get():
     recipient = subprocess.check_output(["age-keygen", "-y"], input=key).decode().strip()
     if not re.fullmatch(r"age1[a-z0-9]{58}", recipient):
         raise ValueError("Expected one native age X25519 identity")
+    check_rules()
     head = api("ref/heads/" + branch)["object"]["sha"]
     tree = api("trees/" + api("commits/" + head)["tree"]["sha"])
     entry, = tree["tree"]

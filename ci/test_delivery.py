@@ -23,6 +23,72 @@ def workflow_steps():
     ]))
 
 
+# The API double accepts only a child of the current head.
+gh_stub = """
+from pathlib import Path
+import base64, json, sys
+assert sys.argv[1] == "api"
+if sys.argv[2:] == ["--paginate", "--slurp", "repos/{owner}/{repo}/rules/branches/alchemy-state"]:
+    Path("rules-requested").touch()
+    if not Path("rules.json").exists():
+        sys.exit(1)
+    print(Path("rules.json").read_text())
+    sys.exit()
+Path("git-requested").touch()
+route = sys.argv[2].split("/git/")[1]
+args = json.load(sys.stdin) if "--input" in sys.argv else {}
+head = Path("ref")
+if route == "ref/heads/alchemy-state":
+    result = {"object":{"sha":head.read_text()}}
+elif route == "commits/"+head.read_text():
+    result = {"tree":{"sha":"tree"}}
+elif route == "trees/tree":
+    result = json.loads(Path("tree.json").read_text())
+elif route == "blobs/file":
+    Path("blob-requested").touch()
+    result = {"content":base64.b64encode(Path("prod.json.age").read_bytes()).decode()}
+elif route == "trees":
+    entry, = args["tree"]
+    assert entry["mode"] == "100644" and entry["path"] == "prod.json.age"
+    assert entry["content"].startswith("-----BEGIN AGE ENCRYPTED FILE-----")
+    assert "private-fixture" not in entry["content"]
+    Path("pending").write_text(entry["content"])
+    result = {"sha":"new-tree"}
+elif route == "commits":
+    assert args["tree"] == "new-tree"
+    parent, = args["parents"]
+    Path("parent").write_text(parent)
+    result = {"sha":"new-commit"}
+elif route == "refs/heads/alchemy-state":
+    assert "PATCH" in sys.argv and args == {"sha":"new-commit","force":False}
+    if head.read_text() != Path("parent").read_text():
+        sys.exit(1)
+    head.write_text(args["sha"])
+    Path("pending").replace("prod.json.age")
+    result = {}
+else:
+    sys.exit(2)
+print(json.dumps(result))
+"""
+keygen_stub = """
+import sys
+assert sys.argv[1:] == ["-y"] and sys.stdin.read().strip() == "fixture"
+print("age1"+"x"*58)
+"""
+age_stub = """
+import base64, sys
+from pathlib import Path
+if sys.argv[1] == "-d":
+    assert sys.argv[2:4] == ["-i","-"] and sys.stdin.read().strip() == "fixture"
+    print(base64.b64decode(Path(sys.argv[4]).read_text().splitlines()[1]).decode())
+else:
+    assert sys.argv[1:] == ["--armor","-r","age1"+"x"*58]
+    print("-----BEGIN AGE ENCRYPTED FILE-----")
+    print(base64.b64encode(sys.stdin.buffer.read()).decode())
+"""
+rules = [[{"type": "deletion"}, {"type": "non_fast_forward"}]]
+
+
 class Delivery(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -197,46 +263,8 @@ Path(a[a.index('-o')+1]).write_text('{"success":true,"error":false}')
             self.assertEqual(version["props"], expected)
 
     def test_state(self):
-        # The API double accepts only a child of the current head.
-        self.stub("gh", """
-from pathlib import Path
-import base64, json, sys
-assert sys.argv[1] == "api"
-route = sys.argv[2].split("/git/")[1]
-args = json.load(sys.stdin) if "--input" in sys.argv else {}
-head = Path("ref")
-if route == "ref/heads/alchemy-state":
-    result = {"object":{"sha":head.read_text()}}
-elif route == "commits/"+head.read_text():
-    result = {"tree":{"sha":"tree"}}
-elif route == "trees/tree":
-    result = json.loads(Path("tree.json").read_text())
-elif route == "blobs/file":
-    Path("blob-requested").touch()
-    result = {"content":base64.b64encode(Path("prod.json.age").read_bytes()).decode()}
-elif route == "trees":
-    entry, = args["tree"]
-    assert entry["mode"] == "100644" and entry["path"] == "prod.json.age"
-    assert entry["content"].startswith("-----BEGIN AGE ENCRYPTED FILE-----")
-    assert "private-fixture" not in entry["content"]
-    Path("pending").write_text(entry["content"])
-    result = {"sha":"new-tree"}
-elif route == "commits":
-    assert args["tree"] == "new-tree"
-    parent, = args["parents"]
-    Path("parent").write_text(parent)
-    result = {"sha":"new-commit"}
-elif route == "refs/heads/alchemy-state":
-    assert "PATCH" in sys.argv and args == {"sha":"new-commit","force":False}
-    if head.read_text() != Path("parent").read_text():
-        sys.exit(1)
-    head.write_text(args["sha"])
-    Path("pending").replace("prod.json.age")
-    result = {}
-else:
-    sys.exit(2)
-print(json.dumps(result))
-""")
+        (self.work / "rules.json").write_text(json.dumps(rules))
+        self.stub("gh", gh_stub)
         vector = os.environ.get("CCTV_X25519")
         if vector:
             import hashlib
@@ -246,22 +274,8 @@ print(json.dumps(result))
             identity = data.split(b"identity: ")[1].splitlines()[0].decode()
         else:
             identity = "fixture"
-            self.stub("age-keygen", """
-import sys
-assert sys.argv[1:] == ["-y"] and sys.stdin.read().strip() == "fixture"
-print("age1"+"x"*58)
-""")
-            self.stub("age", """
-import base64, sys
-from pathlib import Path
-if sys.argv[1] == "-d":
-    assert sys.argv[2:4] == ["-i","-"] and sys.stdin.read().strip() == "fixture"
-    print(base64.b64decode(Path(sys.argv[4]).read_text().splitlines()[1]).decode())
-else:
-    assert sys.argv[1:] == ["--armor","-r","age1"+"x"*58]
-    print("-----BEGIN AGE ENCRYPTED FILE-----")
-    print(base64.b64encode(sys.stdin.buffer.read()).decode())
-""")
+            self.stub("age-keygen", keygen_stub)
+            self.stub("age", age_stub)
         recipient = subprocess.check_output(["age-keygen", "-y"], env=self.env,
                                             input=(identity+"\n").encode()).decode().strip()
         self.env.update(STATE_AGE_IDENTITY=identity, STATE_AGE_RECIPIENT=recipient,
@@ -318,6 +332,49 @@ else:
         self.assertEqual(json.loads(record.read_text())["status"], "updating")
         record.unlink()
         self.assertNotEqual(self.command(*args, "put").returncode, 0)
+
+    def test_state_branch_rules(self):
+        for name, script in (("gh", gh_stub), ("age-keygen", keygen_stub), ("age", age_stub)):
+            self.stub(name, script)
+        self.env.update(STATE_AGE_IDENTITY="fixture")
+        records = {name: {"logicalId": name, "status": "updated"}
+                   for name in ("PangolinCompose", "PangolinConfiguration", "WatchtowerCompose")}
+        records["__stack_output__"] = {"value": "fixture"}
+        (self.work / "prod.json.age").write_text("-----BEGIN AGE ENCRYPTED FILE-----\n" +
+                                                 base64.b64encode(json.dumps(records).encode()).decode())
+        (self.work / "ref").write_text("original")
+        (self.work / "tree.json").write_text(json.dumps(
+            {"tree": [{"path": "prod.json.age", "mode": "100644", "sha": "file"}]}))
+        root = self.work / ".alchemy/state/InfraVps2/prod"
+        flags = [self.work / name for name in ("rules-requested", "git-requested")]
+        deletion, linear = rules[0]
+        freeze = {"type": "update", "parameters": {"update_allows_fetch_and_merge": False}}
+        for invalid in ([[deletion, linear, freeze]], [[deletion], [linear], [freeze]],
+                        [[deletion]], [[linear]], [], [[]],
+                        [[deletion, linear, {"type": "pull_request", "parameters": {}}]],
+                        [[deletion, linear, {"type": "required_signatures"}]],
+                        [[deletion, linear, {"type": "required_status_checks"}]],
+                        [[deletion, linear, {"ruleset_id": 1}]], rules[0], {"rules": rules[0]},
+                        None):  # None: the rules API call fails.
+            with self.subTest(rules=invalid):
+                for flag in flags:
+                    flag.unlink(missing_ok=True)
+                if invalid is None:
+                    (self.work / "rules.json").unlink()
+                else:
+                    (self.work / "rules.json").write_text(json.dumps(invalid))
+                self.assertNotEqual(self.command("python3", repo / "ci/state.py", "get").returncode, 0)
+                self.assertTrue(flags[0].exists())
+                self.assertFalse(flags[1].exists())
+                self.assertFalse(root.exists())
+                self.assertFalse((self.work / "state-base").exists())
+        # Rules from several rulesets and pages may repeat a type.
+        (self.work / "rules.json").write_text(json.dumps([[rules[0][0]], rules[0] + [rules[0][1]]]))
+        run = self.command("python3", repo / "ci/state.py", "get")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(json.loads((root / "WatchtowerCompose.json").read_text()),
+                         records["WatchtowerCompose"])
+        self.assertEqual(json.loads((self.work / "state-base").read_text())[0], "original")
 
 
 if __name__ == "__main__":

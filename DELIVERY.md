@@ -1,15 +1,33 @@
 # VPS2 delivery draft
 
-## Before enabling Actions
+## Preview and activation
 
 The public repository starts with sanitized configuration. Keep the original history, archived
 blueprints, contact addresses and local review refs private. Never mirror the development checkout.
 Only publish branches descended from the public root, except for the encrypted state branch.
 
-Require pull requests and passing preview checks on main. Review workflow, provider, dependency and
-gateway changes before merging. Restrict the production environment to the main branch and require
-the owner's explicit deployment approval. Review the exact commit before approval. A main push will
-request a deployment once the workflow is enabled.
+Main requires a pull request, resolved review threads and an up-to-date passing `preview` check.
+Obtain independent T3 approval of the exact PR head before merging. The owner is the only
+collaborator, so the GitHub rule does not require approval from a second account. A passing preview
+does not replace review.
+
+Actions can run PR previews while production is on hold. Require approval for all external
+contributors. Keep production secrets in the main-only `production` environment with the owner as
+required reviewer and administrator bypass disabled. The owner can approve a deployment triggered by
+their own merge.
+
+Before merging the delivery workflow or approving the first deployment:
+
+1. Verify the restricted SSH key installation, independently pinned host entry and scoped API key.
+   Confirm the production environment contains the inputs below and the state recovery identity can
+   decrypt the current snapshot.
+2. Check the preview and plan comment on the reviewed PR head. Confirm the shared gateway diff,
+   including the Namko target, separately.
+3. After explicit activation approval, remove only the temporary state update freeze. Verify that
+   deletion and force pushes remain blocked. Keep deployment on hold if any prerequisite fails.
+4. Merge through the PR and review the exact main commit in the production approval request. After
+   approval, verify the state advanced, the blueprint applied, status succeeded and the public
+   health check returned the expected payload without a redirect.
 
 Use ephemeral GitHub-hosted Ubuntu runners. VPS2 SSH (vps2.kalny.net, 198.12.80.140 port 22) and the
 HTTPS integration API (pangolin-api.nas.kalny.net) have public endpoints. Confirm runner egress,
@@ -43,16 +61,22 @@ separate Alchemy password or personal access token is required.
 
 Keep exactly one armored ciphertext named `prod.json.age` on an orphan `alchemy-state` branch in the
 same public repository. Never merge that branch into main. The deployment trigger matches main only.
-Require reviewed workflow changes, block branch deletion and force pushes, and restrict state
-updates to the deployment automation. Confirm the repository permits the production GITHUB_TOKEN to
-update that branch. Branch rules must allow its direct fast-forward writes. Treat write access as
-privileged. Encryption alone does not establish who wrote a snapshot.
+Keep the temporary update freeze until activation. Afterward the owner and workflows with contents
+write access can advance the branch by fast-forward. Use the production job's built-in
+`GITHUB_TOKEN` for routine saves. Reserve owner writes for reviewed recovery. Never grant write
+access to untrusted preview code. Encryption alone does not establish who wrote a snapshot.
 
-### Bootstrap after separate approval
+Before restoring state, the workflow checks the active branch rules. It requires the deletion and
+non-fast-forward protections and stops if other rules are present, including the update freeze. This
+read-only check cannot prove the token will successfully save state. Verify the actual write on the
+first approved deployment.
+
+### Initial bootstrap for an empty repository only
 
 1. Keep Actions disabled until the state branch, production environment and main protections are
-   ready. A trusted operator retains an offline backup of the dedicated age identity and stores it
-   in the production environment. Provide only its public age1 recipient to the state custodian.
+   ready. Store the dedicated age identity in the production environment and retain its recovery
+   copy in the operator's login keyring. The keyring is not an offline backup. Provide only the
+   public age1 recipient to the state custodian.
 2. The verified Devbox copy of the repaired state and Pangolin dotenv file lives outside the
    checkout in `~/.local/share/infra-bootstrap`. The custodian can seed from that directory without
    the Mac. From the repository root, with the public recipient in `STATE_AGE_RECIPIENT`, run
@@ -85,9 +109,9 @@ git push --force-with-lease=refs/heads/alchemy-state: origin "$seed:refs/heads/a
 ```
 
 The empty lease requires the remote branch to be absent. Never repeat bootstrap over existing state.
-Only the production workflow writes later revisions. For local comparison, use a protected export of
-the same snapshot and the import procedure above. Interactive sessions receive no deployment
-identity. PR previews derive a separate disposable baseline from Git.
+For a protected comparison, import the same snapshot in a clean checkout and render the original
+contacts before comparing configuration hashes. Interactive sessions receive no deployment identity.
+PR previews derive a separate disposable baseline from Git.
 
 ### Reconciliation and recovery
 
