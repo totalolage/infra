@@ -15,9 +15,7 @@ public-resources:
     full-domain: code.nas.kalny.net
     enabled: true
     auth:
-      sso-enabled: true
-      sso-users:
-        - pangolin-sso@example.invalid
+      sso-enabled: false
     targets:
       - site: truenas-gateway
         hostname: code.nas.kalny.net
