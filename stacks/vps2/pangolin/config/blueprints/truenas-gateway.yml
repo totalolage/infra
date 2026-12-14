@@ -15,7 +15,10 @@ public-resources:
     full-domain: code.nas.kalny.net
     enabled: true
     auth:
+      # T3 Code has its own sign-in, and MCP clients cannot complete Pangolin SSO.
       sso-enabled: false
+      sso-users:
+        - pangolin-sso@example.invalid
     targets:
       - site: truenas-gateway
         hostname: code.nas.kalny.net
