@@ -119,9 +119,9 @@ assert 'fixture' not in str(a)
 if 'PUT' in a:
     assert a[-1] == 'https://pangolin-api.nas.kalny.net/v1/org/personal/blueprint'
     Path('sent').write_bytes(Path(a[a.index('--data-binary')+1][1:]).read_bytes())
-    print('200')
 else:
     assert any(arg.endswith('/v1/org/personal/sites') for arg in a)
+print('201' if 'PUT' in a else '200')
 Path(a[a.index('-o')+1]).write_text('{"success":true,"error":false}')
 """)
         run = self.command("bash", repo / "ci/blueprint.sh", "apply")
@@ -135,6 +135,46 @@ Path(a[a.index('-o')+1]).write_text('{"success":true,"error":false}')
         file.write_text(file.read_text().replace("  t3-code:", "  omitted:"))
         self.assertNotEqual(self.command("bash", repo / "ci/blueprint.sh", "apply").returncode, 0)
         self.assertFalse((self.work / "sent").exists())
+
+    def test_gateway_failure_diagnostics(self):
+        self.stub("curl", """
+from pathlib import Path
+import os, sys
+args = sys.argv
+operation = "blueprint" if "PUT" in args else "sites"
+with Path("calls").open("a") as f:
+    print(operation, file=f)
+if operation == "blueprint":
+    assert "--retry" not in args and "--retry-all-errors" not in args
+failed = operation == os.environ["FAIL"]
+Path(args[args.index("-o")+1]).write_text(os.environ["BODY"] if failed else '{"success":true,"error":false}')
+print(os.environ["CODE"] if failed else "200")
+sys.exit(int(os.environ["EXIT"]) if failed else 0)
+""")
+        calls = self.work / "calls"
+        for operation, code, status, message, expected in (
+            ("sites", "403", "22", "", "blueprint not sent"),
+            ("sites", "200", "0", "", "unexpected API response"),
+            ("blueprint", "403", "0", "", "access denied"),
+            ("blueprint", "400", "0", "Domain not found for full-domain: namko.f8y.dev in org",
+             "no matching Pangolin domain for namko.f8y.dev"),
+            ("blueprint", "201", "0", "Resource already exists:", "resource conflict"),
+            ("blueprint", "200", "0", "", "unexpected API response"),
+            ("blueprint", "000", "28", "", "apply outcome unknown"),
+        ):
+            with self.subTest(operation=operation, code=code):
+                self.env.update(FAIL=operation, CODE=code, EXIT=status,
+                                BODY=json.dumps({"message": message + " private-response"}))
+                run = self.command("bash", repo / "ci/blueprint.sh", "apply")
+                self.assertNotEqual(run.returncode, 0)
+                self.assertIn(operation.encode(), run.stderr)
+                self.assertIn(expected.encode(), run.stderr)
+                if status != "28":
+                    self.assertIn(("HTTP " + code).encode(), run.stderr)
+                self.assertNotIn(b"private-response", run.stdout + run.stderr)
+                self.assertEqual(calls.read_text().splitlines(),
+                                 ["sites"] if operation == "sites" else ["sites", "blueprint"])
+                calls.unlink()
 
     def test_deploy_saves_before_apply(self):
         steps = workflow_steps()
