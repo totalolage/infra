@@ -120,7 +120,7 @@ public-resources:
           method: GET
           status: 200
 
-  open-webui:
+  third-ords-kangaroo-rat:
     name: open-webui
     mode: http
     full-domain: chat.nas.kalny.net
@@ -142,7 +142,7 @@ public-resources:
           method: GET
           status: 200
 
-  docuseal:
+  polished-south-african-pouched-mouse:
     name: DocuSeal
     mode: http
     full-domain: signature.nas.kalny.net
@@ -178,7 +178,7 @@ public-resources:
         method: http
         enabled: true
 
-  tmate:
+  fair-deathstalker:
     name: tmate
     protocol: tcp
     proxy-port: 22222

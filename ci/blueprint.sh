@@ -7,7 +7,7 @@ trap 'rm -rf "$work"' EXIT
 ruby -ryaml -rjson -rbase64 -e '
   doc = YAML.safe_load(File.read(ARGV[0]), aliases: false)
   resources = doc.fetch("public-resources")
-  %w[t3-code hermes-agent xmr-node fio-mcp datova-schranka open-webui docuseal agent-wiki tmate namko devbox-ssh-public].each do |name|
+  %w[t3-code hermes-agent xmr-node fio-mcp datova-schranka third-ords-kangaroo-rat polished-south-african-pouched-mouse agent-wiki fair-deathstalker namko devbox-ssh-public].each do |name|
     targets = resources.fetch(name).fetch("targets")
     site = name == "devbox-ssh-public" ? "devbox-ssh" : "truenas-gateway"
     abort "Unexpected gateway target" unless targets.length == 1 && targets.first.fetch("site") == site
