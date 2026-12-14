@@ -15,7 +15,8 @@ public-resources:
     full-domain: code.nas.kalny.net
     enabled: true
     auth:
-      sso-enabled: true
+      # T3 Code has its own sign-in, and MCP clients cannot complete Pangolin SSO.
+      sso-enabled: false
       sso-users:
         - pangolin-sso@example.invalid
     targets:
@@ -119,7 +120,7 @@ public-resources:
           method: GET
           status: 200
 
-  open-webui:
+  third-ords-kangaroo-rat:
     name: open-webui
     mode: http
     full-domain: chat.nas.kalny.net
@@ -141,7 +142,7 @@ public-resources:
           method: GET
           status: 200
 
-  docuseal:
+  polished-south-african-pouched-mouse:
     name: DocuSeal
     mode: http
     full-domain: signature.nas.kalny.net
@@ -177,7 +178,7 @@ public-resources:
         method: http
         enabled: true
 
-  tmate:
+  fair-deathstalker:
     name: tmate
     protocol: tcp
     proxy-port: 22222

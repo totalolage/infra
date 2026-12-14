@@ -7,13 +7,15 @@ trap 'rm -rf "$work"' EXIT
 ruby -ryaml -rjson -rbase64 -e '
   doc = YAML.safe_load(File.read(ARGV[0]), aliases: false)
   resources = doc.fetch("public-resources")
-  %w[t3-code hermes-agent xmr-node fio-mcp datova-schranka open-webui docuseal agent-wiki tmate namko devbox-ssh-public].each do |name|
+  %w[t3-code hermes-agent xmr-node fio-mcp datova-schranka third-ords-kangaroo-rat polished-south-african-pouched-mouse agent-wiki fair-deathstalker namko devbox-ssh-public].each do |name|
     targets = resources.fetch(name).fetch("targets")
     site = name == "devbox-ssh-public" ? "devbox-ssh" : "truenas-gateway"
     abort "Unexpected gateway target" unless targets.length == 1 && targets.first.fetch("site") == site
   end
   File.write(ARGV[1], JSON.generate(blueprint: Base64.strict_encode64(JSON.generate(doc))))
-' "$file" "$work/body"
+  # Repository-known domains only, so a conflict can be named without echoing the response.
+  File.write(ARGV[2], resources.values.filter_map { |r| r["full-domain"] }.map { |d| d + "\n" }.join)
+' "$file" "$work/body" "$work/domains"
 [[ ${1:-} != check ]] || exit 0
 [[ ${1:-} == apply ]] || exit 2
 printf 'Authorization: Bearer %s\n' "${PANGOLIN_ORG_API_KEY:?}" > "$work/header"
@@ -37,6 +39,12 @@ check_response() {
         reason="missing Pangolin domain"
       elif grep -Fq 'Resource already exists:' "$response"; then
         reason="resource conflict"
+        while IFS= read -r domain; do
+          if grep -Fq "Resource already exists: $domain in org " "$response"; then
+            reason="resource conflict on $domain (held by another resource)"
+            break
+          fi
+        done < "$work/domains"
       elif grep -Fq 'User not found:' "$response"; then
         reason="unknown SSO user"
       elif grep -Fq 'Failed to update database from config' "$response"; then
