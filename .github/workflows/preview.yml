@@ -1,0 +1,61 @@
+name: VPS2 preview
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: vps2-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      plan: ${{ steps.plan.outputs.summary }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: "2.9.1"
+      - run: deno install --frozen --minimum-dependency-age=0
+      - run: python3 ci/test_delivery.py
+      - run: bash ci/blueprint.sh check
+      - run: docker context create vps2 --docker host=unix:///var/run/docker.sock
+      - run: deno task check:vps2
+      - id: plan
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          node ci/preview.mjs "$BASE"
+          set -o pipefail
+          deno task plan:vps2 2>&1 | tee "$RUNNER_TEMP/plan"
+          python3 ci/state.py check-plan < "$RUNNER_TEMP/plan" > "$RUNNER_TEMP/summary"
+          cat "$RUNNER_TEMP/summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "summary=$(paste -sd, "$RUNNER_TEMP/summary")" >> "$GITHUB_OUTPUT"
+  comment:
+    needs: preview
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Post preview without checking out PR code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          PLAN: ${{ needs.preview.outputs.plan }}
+          RESULT: ${{ needs.preview.result }}
+        run: |
+          body="VPS2 checks or plan failed. Inspect the Actions run."
+          if [[ "$RESULT" == success ]]; then
+            body=$(printf 'VPS2 preview against the PR base, assuming healthy services and unchanged secrets.\n\n~~~\n%s\n~~~' "$(tr ',' '\n' <<< "$PLAN")")
+          fi
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "$body"
