@@ -129,6 +129,12 @@ Path(a[a.index('-o')+1]).write_text('{"success":true,"error":false}')
         sent = json.loads((self.work / "sent").read_bytes())
         resources = json.loads(base64.b64decode(sent["blueprint"]))["public-resources"]
         self.assertEqual(resources["namko"]["full-domain"], "namko.f8y.dev")
+        turbo = resources["turbo-cache"]
+        self.assertEqual(turbo["full-domain"], "turbo.nas.kalny.net")
+        self.assertTrue(turbo["ssl"])
+        self.assertFalse(turbo["auth"]["sso-enabled"])
+        self.assertEqual(turbo["targets"], [{"site": "truenas-gateway", "hostname": "192.168.0.134",
+                                             "port": 30449, "method": "http", "enabled": True}])
         self.assertIn("hermes-agent", resources)
         (self.work / "sent").unlink()
         file = self.work / blueprint
