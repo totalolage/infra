@@ -211,3 +211,19 @@ public-resources:
           scheme: http
           method: GET
           status: 200
+
+  turbo-cache:
+    name: Turbo Remote Cache
+    mode: http
+    full-domain: turbo.nas.kalny.net
+    ssl: true
+    enabled: true
+    # The cache authenticates Turbo clients with bearer tokens.
+    auth:
+      sso-enabled: false
+    targets:
+      - site: truenas-gateway
+        hostname: 192.168.0.134
+        port: 30449
+        method: http
+        enabled: true
